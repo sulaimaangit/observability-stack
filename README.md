@@ -110,7 +110,7 @@ On a Windows 11 PC with Docker limited to 10 GB and 14 CPUs. The load generator 
 - A timeout does not prove `inventory` did nothing. It may have reserved stock for an order recorded as `FAILED`. A real shop would need idempotent reservations or a clean-up job.
 - Every trace is kept. Real traffic would need sampling.
 - Prometheus misses requests made before it first scrapes a new series, so the first few seconds after a start are undercounted.
-- The first requests after a start are slow, up to 1.6 s, while the JVM warms up.
+- The first requests after a start are slow, up to about 2 s, while the JVM warms up.
 - With little traffic, a few failed requests can page, because the alerts look at ratios.
 - Alloy reads container logs through the Docker socket, which is as powerful as root on the host. Do not copy that to a shared machine.
 - The APIs have no login, and all ports are open to this computer only.
