@@ -1,0 +1,76 @@
+name: observability-stack
+
+x-database: &database
+  image: postgres:18-alpine
+  restart: unless-stopped
+  mem_limit: 256m
+
+x-service: &service
+  restart: unless-stopped
+  mem_limit: 512m
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fs http://localhost:$$SERVER_PORT/actuator/health/readiness"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+    start_period: 60s
+    start_interval: 2s
+
+services:
+  orders-db:
+    <<: *database
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${ORDERS_DB_PASSWORD:?copy .env.example to .env first}
+    volumes: [orders-data:/var/lib/postgresql]
+    healthcheck: &db-health
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+      start_interval: 1s
+
+  inventory-db:
+    <<: *database
+    environment:
+      POSTGRES_DB: inventory
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?copy .env.example to .env first}
+    volumes: [inventory-data:/var/lib/postgresql]
+    healthcheck: *db-health
+
+  inventory:
+    <<: *service
+    build:
+      context: ./inventory
+      dockerfile: ../Dockerfile
+    environment:
+      SERVER_PORT: 8082
+      DB_URL: jdbc:postgresql://inventory-db:5432/inventory
+      DB_USER: inventory
+      DB_PASSWORD: ${INVENTORY_DB_PASSWORD}
+    ports: ["127.0.0.1:8082:8082"]
+    depends_on:
+      inventory-db: { condition: service_healthy }
+
+  orders:
+    <<: *service
+    build:
+      context: ./orders
+      dockerfile: ../Dockerfile
+    environment:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:postgresql://orders-db:5432/orders
+      DB_USER: orders
+      DB_PASSWORD: ${ORDERS_DB_PASSWORD}
+      INVENTORY_URL: http://inventory:8082
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      orders-db: { condition: service_healthy }
+      # Not inventory: orders must start, and answer 503, while inventory is down.
+
+volumes:
+  orders-data:
+  inventory-data:

@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: orders
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/orders}
+    username: ${DB_USER:orders}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema
+  http:
+    clients:
+      connect-timeout: 1s
+      read-timeout: 2s
+
+inventory:
+  base-url: ${INVENTORY_URL:http://localhost:8082}
+
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  otlp:
+    metrics:
+      export:
+        enabled: false   # Prometheus scrapes the metrics instead
