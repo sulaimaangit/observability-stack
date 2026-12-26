@@ -71,6 +71,43 @@ services:
       orders-db: { condition: service_healthy }
       # Not inventory: orders must start, and answer 503, while inventory is down.
 
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ./observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?copy .env.example to .env first}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/services.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+
+  # Only runs when asked: docker compose run --rm k6
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    command: run /scripts/orders.js
+    volumes: ["./load:/scripts:ro"]
+
 volumes:
   orders-data:
   inventory-data:
+  prometheus-data:
+  grafana-data:

@@ -12,8 +12,24 @@ spring:
 
 server:
   port: 8082
+  tomcat:
+    mbeanregistry:
+      enabled: true   # exposes busy and maximum request threads
 
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        http.client.requests: true
+      slo:
+        http.server.requests: 300ms   # a bucket edge exactly on the latency SLO
+      minimum-expected-value:
+        http.server.requests: 5ms
+        http.client.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 5s
+        http.client.requests: 5s
   endpoints:
     web:
       exposure:
