@@ -16,6 +16,11 @@ x-service: &service
     start_period: 60s
     start_interval: 2s
 
+x-telemetry: &telemetry
+  LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash   # one JSON object per line
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://alloy:4318/v1/traces
+  MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"   # keep every trace; too much for real traffic
+
 services:
   orders-db:
     <<: *database
@@ -50,6 +55,7 @@ services:
       SERVER_PORT: 8082
       DB_URL: jdbc:postgresql://inventory-db:5432/inventory
       DB_USER: inventory
+      <<: *telemetry
       DB_PASSWORD: ${INVENTORY_DB_PASSWORD}
     ports: ["127.0.0.1:8082:8082"]
     depends_on:
@@ -64,6 +70,7 @@ services:
       SERVER_PORT: 8081
       DB_URL: jdbc:postgresql://orders-db:5432/orders
       DB_USER: orders
+      <<: *telemetry
       DB_PASSWORD: ${ORDERS_DB_PASSWORD}
       INVENTORY_URL: http://inventory:8082
     ports: ["127.0.0.1:8081:8081"]
@@ -99,6 +106,36 @@ services:
       - grafana-data:/var/lib/grafana
     ports: ["127.0.0.1:3000:3000"]
 
+  loki:
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    mem_limit: 512m
+    command: -config.file=/etc/loki/loki.yaml
+    volumes:
+      - ./observability/loki:/etc/loki:ro
+      - loki-data:/loki
+
+  tempo:
+    image: grafana/tempo:3.1.2
+    restart: unless-stopped
+    mem_limit: 1g
+    command: -config.file=/etc/tempo/tempo.yaml
+    volumes:
+      - ./observability/tempo:/etc/tempo:ro
+      - tempo-data:/var/tempo
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    restart: unless-stopped
+    mem_limit: 512m
+    command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    volumes:
+      - ./observability/alloy:/etc/alloy:ro
+      - alloy-data:/var/lib/alloy/data
+      # Lets Alloy read container logs. Access to this socket is as powerful as root on
+      # the Docker host, so do not copy this to a shared machine.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
   # Only runs when asked: docker compose run --rm k6
   k6:
     image: grafana/k6:2.4.0
@@ -111,3 +148,6 @@ volumes:
   inventory-data:
   prometheus-data:
   grafana-data:
+  loki-data:
+  tempo-data:
+  alloy-data:

@@ -1,0 +1,101 @@
+// Logs: read each service's stdout through Docker and send it to Loki.
+
+discovery.docker "compose" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=observability-stack"]
+  }
+}
+
+discovery.relabel "services" {
+  targets = discovery.docker.compose.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "orders|inventory"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "services" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.services.output
+  forward_to = [loki.process.json.receiver]
+}
+
+loki.process "json" {
+  forward_to = [loki.write.local.receiver]
+
+  stage.json {
+    expressions = { level = "level", trace_id = "traceId", time = "\"@timestamp\"" }
+  }
+
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+
+  // level has a handful of values, so it can be a label.
+  stage.labels {
+    values = { level = "" }
+  }
+
+  // trace_id is different on every request. As a label it would create one stream per
+  // request and overload Loki, so it is kept as searchable metadata instead.
+  stage.structured_metadata {
+    values = { trace_id = "" }
+  }
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// Traces: the services push OTLP here, and Alloy batches them to Tempo.
+
+otelcol.receiver.otlp "services" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    traces = [otelcol.processor.filter.skip_actuator.input]
+  }
+}
+
+// Health checks and metric scrapes run every few seconds and would bury the real requests.
+otelcol.processor.filter "skip_actuator" {
+  error_mode = "ignore"
+
+  traces {
+    span = ["IsMatch(attributes[\"http.url\"], \"^/actuator\")"]
+  }
+
+  output {
+    traces = [otelcol.processor.batch.traces.input]
+  }
+}
+
+otelcol.processor.batch "traces" {
+  timeout = "1s"
+
+  output {
+    traces = [otelcol.exporter.otlphttp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlphttp "tempo" {
+  client {
+    endpoint = "http://tempo:4318"
+  }
+}

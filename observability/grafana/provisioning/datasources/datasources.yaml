@@ -1,3 +1,7 @@
+# The three are linked by trace ID, so you can move between them:
+#   metric -> trace   exemplars, the points on the latency chart
+#   log    -> trace   the link on the trace_id field
+#   trace  -> logs    the "Logs for this span" button
 apiVersion: 1
 datasources:
   - name: Prometheus
@@ -7,3 +11,31 @@ datasources:
     isDefault: true
     jsonData:
       timeInterval: 5s
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: tempo
+
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - name: Trace
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          url: $${__value.raw}
+          urlDisplayLabel: Open trace
+
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    url: http://tempo:3200
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: -1m
+        spanEndTimeShift: 1m
+        customQuery: true
+        query: '{service=~"orders|inventory"} | trace_id="$${__trace.traceId}"'
