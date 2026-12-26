@@ -1,0 +1,29 @@
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alertmanager@demo.local
+  smtp_require_tls: false   # Mailpit is a local test inbox
+
+route:
+  receiver: tickets
+  group_by: [severity]   # one message for alerts that fire together
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="page"]
+      receiver: on-call
+
+inhibit_rules:
+  # The slow-burn ticket says nothing new while the page for the same SLO is firing.
+  - source_matchers: [severity="page"]
+    target_matchers: [severity="ticket"]
+    equal: [slo]
+
+receivers:
+  - name: on-call
+    email_configs:
+      - to: on-call@demo.local
+        send_resolved: true
+  - name: tickets
+    email_configs:
+      - to: tickets@demo.local

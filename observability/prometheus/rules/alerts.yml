@@ -1,0 +1,75 @@
+# Pages are about what customers notice: orders failing or being slow. Each SLO alert looks
+# at two windows. The long one proves real damage; the short one proves it is still going
+# on, so the alert clears soon after the problem does.
+#
+# "Burn" is how fast the 30-day error budget is being spent. At 1x it lasts 30 days.
+groups:
+  - name: orders-slo
+    rules:
+      - alert: OrdersFailing
+        # 14.4x: 2% of the month's budget gone in one hour
+        expr: |
+          service:request_errors:ratio_rate1h{service="orders"} > 14.4 * 0.005
+          and
+          service:request_errors:ratio_rate5m{service="orders"} > 14.4 * 0.005
+        for: 1m
+        labels: { severity: page, slo: availability }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of order requests failed in the last hour"
+          impact: Customers cannot place orders. The monthly error budget would be gone in about two days.
+          dashboard: http://localhost:3000/d/services
+          runbook: docs/runbook.md#ordersfailing
+
+      - alert: OrdersFailingForHours
+        # 6x: 5% of the budget gone in six hours
+        expr: |
+          service:request_errors:ratio_rate6h{service="orders"} > 6 * 0.005
+          and
+          service:request_errors:ratio_rate30m{service="orders"} > 6 * 0.005
+        for: 5m
+        labels: { severity: ticket, slo: availability }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of order requests failed in the last six hours"
+          impact: A small but steady share of orders is failing.
+          dashboard: http://localhost:3000/d/services
+          runbook: docs/runbook.md#ordersfailing
+
+      - alert: OrdersSlow
+        # The latency budget is 5%, so 14.4x would need 72% of requests to be slow.
+        # 6x fires at 30%, which is already a bad experience.
+        expr: |
+          service:request_slow:ratio_rate1h{service="orders"} > 6 * 0.05
+          and
+          service:request_slow:ratio_rate5m{service="orders"} > 6 * 0.05
+        for: 1m
+        labels: { severity: page, slo: latency }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of order requests took over 300 ms in the last hour"
+          impact: Placing an order feels slow.
+          dashboard: http://localhost:3000/d/services
+          runbook: docs/runbook.md#ordersslow
+
+      - alert: OrdersSlowForHours
+        expr: |
+          service:request_slow:ratio_rate6h{service="orders"} > 3 * 0.05
+          and
+          service:request_slow:ratio_rate30m{service="orders"} > 3 * 0.05
+        for: 5m
+        labels: { severity: ticket, slo: latency }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of order requests took over 300 ms in the last six hours"
+          impact: A steady share of orders is slower than promised.
+          dashboard: http://localhost:3000/d/services
+          runbook: docs/runbook.md#ordersslow
+
+  - name: causes
+    rules:
+      - alert: ServiceDown
+        expr: up{job="services"} == 0
+        for: 30s
+        labels: { severity: page }
+        annotations:
+          summary: "Prometheus cannot reach {{ $labels.service }}"
+          impact: The service is down, or stuck and not answering.
+          dashboard: http://localhost:3000/d/services
+          runbook: docs/runbook.md#servicedown

@@ -38,4 +38,5 @@ datasources:
         spanStartTimeShift: -1m
         spanEndTimeShift: 1m
         customQuery: true
-        query: '{service=~"orders|inventory"} | trace_id="$${__trace.traceId}"'
+        # Tempo drops leading zeros from trace IDs and the logs keep them, hence the 0*.
+        query: '{service=~"orders|inventory"} | trace_id=~"0*$${__trace.traceId}"'
