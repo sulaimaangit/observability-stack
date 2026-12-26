@@ -150,6 +150,8 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}   # set by Compose; limits log collection to this project
     volumes:
       - ./observability/alloy:/etc/alloy:ro
       - alloy-data:/var/lib/alloy/data

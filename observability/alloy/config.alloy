@@ -6,7 +6,7 @@ discovery.docker "compose" {
 
   filter {
     name   = "label"
-    values = ["com.docker.compose.project=observability-stack"]
+    values = ["com.docker.compose.project=" + sys.env("COMPOSE_PROJECT_NAME")]
   }
 }
 
